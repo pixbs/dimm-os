@@ -15,7 +15,8 @@ overrides:
   # cross-env asks for ^7.0.6, which the lockfile held at a version with critical and high advisories;
   # 7.1.1, the first patched one, cannot run the package scripts' shims on Windows.
   cross-spawn@<7.1.2: 7.1.2
-  # monaco-editor, under @payloadcms/ui, pins a version with a high advisory.
+  # monaco-editor, under @payloadcms/ui, pins a version with a high advisory; posthog-js and @posthog/browser-common
+  # get the patched one inside the range they ask for.
   dompurify@<3.5.0: 3.5.0
 auditConfig:
   ignoreGhsas:
