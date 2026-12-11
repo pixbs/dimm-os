@@ -67,7 +67,7 @@
 
     const api = gh('api');
     const writes = api !== undefined && !/(-X|--method)[=\s]*["']?GET\b/i.test(api) && /(-X|--method)[=\s]*["']?[A-Za-z]|\s(-f|-F|--field|--raw-field|--input)\b/.test(api);
-    const rules = /repos\/[^/\s"']+\/[^/\s"']+(["']?(\s|$)|\/(rulesets|branches\/[^/\s]+\/protection|actions\/permissions|code-scanning\/default-setup|vulnerability-alerts|automated-security-fixes|private-vulnerability-reporting|collaborators))/i;
+    const rules = /repos\/[^/\s"']+\/[^/\s"']+(["']?(\s|$)|\/(rulesets|branches\/[^/\s]+\/protection|actions\/(permissions|policies)|code-scanning\/default-setup|vulnerability-alerts|automated-security-fixes|private-vulnerability-reporting|collaborators))/i;
     const mutation = /\b(updateRepository|(create|update|delete)RepositoryRuleset|(create|update|delete)BranchProtectionRule)\b/;
     if ((writes && rules.test(command)) || (api !== undefined && mutation.test(command)) || gh('repo\\s+(?:edit|delete|archive|unarchive|rename)') !== undefined) {
       block("a change to the repository's rules or settings. They are set by scripts/repo/apply-settings.sh from the files in the repository; a change to them is a pull request.");
