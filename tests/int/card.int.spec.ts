@@ -1,5 +1,8 @@
 import config from '@payload-config'
+import { readFile } from 'node:fs/promises'
+import path from 'node:path'
 import { getPayload, handleEndpoints, type Payload } from 'payload'
+import sharp from 'sharp'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
 import { getWindowView, type View } from '@/data/views'
@@ -28,6 +31,7 @@ let id: number
 const email = 'card@example.com'
 const key = { Authorization: 'users API-Key a-local-api-key-for-the-card-tests' }
 const chosen = 'Card, chosen by hand'
+const webp = 'Card, a WebP picture'
 const trusted = { depth: 0, draft: false, fallbackLocale: false, overrideAccess: true } as const
 
 const make = (slug: string, data: Partial<Window>) =>
@@ -72,7 +76,7 @@ const clear = async () => {
   await payload.delete({
     collection: 'media',
     locale: 'en',
-    where: { alt: { equals: chosen } },
+    where: { alt: { in: [chosen, webp] } },
     ...trusted,
   })
   await payload.delete({
@@ -140,6 +144,60 @@ describe('the card of a window', () => {
     await publish('en')
     expect(await held(id, 'en')).toBe(picture.id)
     expect(await media(picture.id, 'en')).toMatchObject({ alt: chosen, filename: picture.filename })
+  })
+
+  it('shows a WebP picture, not the ground of the window alone', async () => {
+    const data = await sharp(file).webp().toBuffer()
+    const picture = await payload.create({
+      collection: 'media',
+      data: { alt: webp },
+      file: { data, mimetype: 'image/webp', name: 'card-webp.webp', size: data.length },
+      locale: 'en',
+      ...trusted,
+    })
+    expect(picture.variants?.share?.mimeType).toBe('image/webp')
+    const window = await make('card-webp', { cover: picture.id })
+    const card = await media((await held(window.id, 'en'))!, 'en')
+    const png = await readFile(
+      path.resolve(payload.collections.media.config.upload.staticDir ?? '', card.filename!),
+    )
+
+    // The middle of the window, which an empty picture leaves in one colour, cut out first since stats reads its input.
+    const middle = { left: 300, top: 250, width: 600, height: 250 }
+    const { channels } = await sharp(await sharp(png).extract(middle).toBuffer()).stats()
+    expect(Math.max(...channels.map(({ stdev }) => stdev))).toBeGreaterThan(10)
+  })
+
+  it('stored by an earlier drawing is drawn anew on the next publish', async () => {
+    const window = (
+      await payload.find({
+        collection: 'windows',
+        locale: 'en',
+        where: { slug: { equals: 'card-webp' } },
+        ...trusted,
+      })
+    ).docs[0]
+    const own = (await held(window.id, 'en'))!
+    const { drawing: _, ...earlier } = (await media(own, 'en')).drawn as Record<string, unknown>
+    await payload.update({
+      collection: 'media',
+      id: own,
+      data: { drawn: earlier },
+      locale: 'en',
+      ...trusted,
+    })
+
+    const drawn = og.drawn.length
+    await payload.update({
+      collection: 'windows',
+      id: window.id,
+      data: { _status: 'published' },
+      locale: 'en',
+      ...trusted,
+    })
+    expect(og.drawn).toHaveLength(drawn + 1)
+    expect(await held(window.id, 'en')).toBe(own)
+    expect((await media(own, 'en')).drawn).toHaveProperty('drawing')
   })
 
   it('is not drawn for a draft', async () => {
