@@ -113,7 +113,7 @@ export async function card(
               picture.filename!,
             ),
           ))
-    // The renderer draws PNG and JPEG and leaves out any other picture without a word, WebP among them.
+    // The renderer leaves out a WebP picture without a word, and every picture of the site is one.
     const png = bytes && (await sharp(bytes).png().toBuffer())
     const data = await draw({
       title: from.title,
