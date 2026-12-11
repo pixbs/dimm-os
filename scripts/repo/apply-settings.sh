@@ -2,7 +2,9 @@
 # Sets this repository's settings and reads them back, so nothing is clicked by hand.
 #   apply-settings.sh           set everything, then compare
 #   apply-settings.sh --check   compare only; runs after every merge to main
-# The ruleset is .github/rulesets/main.json. Everything else is listed in this file.
+# The ruleset is .github/rulesets/main.json and the Actions policy that lets the conventions
+# check run on pull_request_target is .github/rulesets/actions-policy.json. Everything else is
+# listed in this file.
 # Setting needs gh signed in as an admin of the repository. Vercel's part runs where the Vercel
 # CLI is signed in and is skipped elsewhere. Three things have no API and are set once by hand:
 # on GitHub, Copilot Autofix (off) and the social preview image; on Vercel, data sharing for
@@ -13,6 +15,8 @@ export MSYS_NO_PATHCONV=1 # Git Bash on Windows would rewrite the API paths
 repo="${GITHUB_REPOSITORY:-pixbs/dimm-os}"
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 ruleset="$root/.github/rulesets/main.json"
+policy="$root/.github/rulesets/actions-policy.json"
+policy_api="X-GitHub-Api-Version: 2026-03-10"
 vercel_team="pixbs-projects"
 vercel_project="dimm-os"
 apply=true
@@ -123,6 +127,11 @@ send() {
   fi
 }
 ruleset_id() { get "repos/$repo/rulesets" --jq '.[] | select(.name == "main") | .id'; }
+policy_id() {
+  local name
+  name="$(node -p 'JSON.stringify(JSON.parse(process.argv[1]).name)' "$(cat "$policy")")"
+  get -H "$policy_api" "repos/$repo/actions/policies" --paginate --jq ".policies[] | select(.name == $name) | .id"
+}
 signed_in_to_vercel() { [[ -z "${GITHUB_ACTIONS:-}" ]] && npx --yes vercel@latest whoami >/dev/null 2>&1; }
 vercel_api() { npx --yes vercel@latest api "$@" --scope "$vercel_team" --raw 2>/dev/null || true; }
 
@@ -157,6 +166,13 @@ if $apply; then
     send -X PUT "repos/$repo/rulesets/$id" --input - <"$ruleset"
   else
     send -X POST "repos/$repo/rulesets" --input - <"$ruleset"
+  fi
+
+  id="$(policy_id)"
+  if [[ -n "$id" ]]; then
+    send -X PUT -H "$policy_api" "repos/$repo/actions/policies/$id" --input - <"$policy"
+  else
+    send -X POST -H "$policy_api" "repos/$repo/actions/policies" --input - <"$policy"
   fi
 
   if signed_in_to_vercel; then
@@ -196,6 +212,13 @@ if [[ -n "$id" ]]; then
   echo "$live" | compare "ruleset main" "$wanted" required
 else
   : | compare "ruleset main" '{}' required
+fi
+
+id="$(policy_id)"
+if [[ -n "$id" ]]; then
+  get -H "$policy_api" "repos/$repo/actions/policies/$id" | compare "actions policy" "$(cat "$policy")"
+else
+  : | compare "actions policy" '{}'
 fi
 
 if signed_in_to_vercel; then
