@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import type { PayloadRequest } from 'payload'
+import sharp from 'sharp'
 
 import { ShareCard, type Shown, size } from '@/ds/organisms/ShareCard'
 import type { Language } from '@/i18n/address'
@@ -66,6 +67,8 @@ export async function card(
     const share = file?.variants?.share
     const picture = share?.url && share.filename ? { ...share, id: file!.id } : null
     const drawn = {
+      // A card drawn by an earlier drawing, as the ones whose WebP picture was left out, is drawn anew.
+      drawing: 2,
       of,
       id,
       locale,
@@ -110,13 +113,15 @@ export async function card(
               picture.filename!,
             ),
           ))
+    // The renderer draws PNG and JPEG and leaves out any other picture without a word, WebP among them.
+    const png = bytes && (await sharp(bytes).png().toBuffer())
     const data = await draw({
       title: from.title,
       text: from.text,
       window: from.window && {
         ...from.window,
-        picture: bytes && {
-          src: `data:${picture.mimeType};base64,${bytes.toString('base64')}`,
+        picture: png && {
+          src: `data:image/png;base64,${png.toString('base64')}`,
           at: `${file!.focalX ?? 50}% ${file!.focalY ?? 50}%`,
         },
       },
